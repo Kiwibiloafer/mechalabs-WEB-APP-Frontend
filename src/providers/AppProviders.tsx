@@ -4,15 +4,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { useState } from "react";
 import { AuthProvider } from "@/features/auth/AuthProvider";
+import { ToastProvider } from "@/components/ui/Toast";
+import { WSProvider } from "@/features/ws/WSProvider";
 
 /**
- * Root application providers.
- * Wraps the entire app in:
- * 1. QueryClientProvider (TanStack Query)
- * 2. AuthProvider (session state)
- *
- * QueryClient is instantiated per component instance to avoid shared state
- * across server renders (Next.js best practice).
+ * Root application providers (ordered outer → inner):
+ * 1. QueryClientProvider  — TanStack Query cache
+ * 2. ToastProvider        — global notifications
+ * 3. AuthProvider         — session state
+ * 4. WSProvider           — WebSocket connection (needs accessToken in-memory)
  */
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -20,12 +20,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            // Data is considered fresh for 30 seconds
             staleTime: 30 * 1000,
-            // Retry failed requests once before throwing
             retry: 1,
             retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 10_000),
-            // Don't refetch on window focus by default (CMS workflow)
             refetchOnWindowFocus: false,
           },
           mutations: {
@@ -37,7 +34,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>{children}</AuthProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <WSProvider>{children}</WSProvider>
+        </AuthProvider>
+      </ToastProvider>
       {process.env.NODE_ENV === "development" && (
         <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-right" />
       )}

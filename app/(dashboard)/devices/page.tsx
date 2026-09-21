@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   getDevicesApi,
@@ -41,13 +41,24 @@ function formatLastSeen(ts?: string | null) {
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function DevicesPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const qc = useQueryClient();
 
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
 
   // Modal state
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(
+    searchParams.get("new") === "1"
+  );
+
+  // Auto-clean the ?new=1 param from URL after opening modal
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      router.replace("/devices", { scroll: false });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [editDevice, setEditDevice] = useState<Device | null>(null);
   const [deleteDevice, setDeleteDevice] = useState<Device | null>(null);
   const [newCredentials, setNewCredentials] = useState<DeviceCredentials | null>(null);

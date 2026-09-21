@@ -8,6 +8,7 @@ import { getDatastreamsApi } from "@/api/datastreams.api";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { LoadingState, ErrorState } from "@/components/ui/States";
+import { RegenerateSecretPanel } from "@/components/devices/RegenerateSecretPanel";
 import type { DeviceStatus } from "@/types/device.types";
 
 type BadgeVariant = "online" | "offline" | "unknown";
@@ -217,6 +218,12 @@ export default function DeviceDetailPage() {
               )}
             </Card.Body>
           </Card>
+
+          {/* Credentials panel */}
+          <RegenerateSecretPanel
+            deviceId={device.id}
+            deviceName={device.name}
+          />
 
           {/* Navigation shortcuts */}
           <Card shadow="md" padding="md">

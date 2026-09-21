@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/features/auth/useAuth";
+import { useWS } from "@/features/ws/WSProvider";
+import { useToast } from "@/components/ui/Toast";
+import { wsManager } from "@/utils/ws";
 import { cn } from "@/utils/cn";
 
 const navItems = [
@@ -41,9 +44,17 @@ interface SidebarProps {
 export function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
+  const { status: wsStatus } = useWS();
+  const { info } = useToast();
 
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
+
+  async function handleLogout() {
+    wsManager.disconnect();
+    await logout();
+    info("Session ended");
+  }
 
   return (
     <aside
@@ -95,6 +106,10 @@ export function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
                   {item.icon}
                 </span>
                 {!collapsed && <span>{item.label}</span>}
+                {/* WS live dot on Monitoring */}
+                {item.href === "/monitoring" && wsStatus === "connected" && !collapsed && (
+                  <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#2dc653] animate-ping" />
+                )}
               </Link>
             </li>
           ))}
@@ -114,14 +129,14 @@ export function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
             </p>
             <p className="text-[10px] text-[#6b6b6b] truncate">{user.email}</p>
             <span className="inline-block mt-1 text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 bg-[#f5c400] text-black">
-              {user.role}
+              {user.role?.name ?? user.role}
             </span>
           </div>
         )}
 
         {/* Logout button */}
         <button
-          onClick={() => logout()}
+          onClick={handleLogout}
           className={cn(
             "w-full flex items-center gap-3 px-4 py-3",
             "text-xs font-bold uppercase tracking-widest",
