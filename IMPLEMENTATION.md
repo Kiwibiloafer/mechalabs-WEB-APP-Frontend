@@ -14,13 +14,13 @@ Frontend tidak membuat logic backend, database, MQTT, atau authentication server
 Backend API base URL:
 
 ```text
-http://localhost:3000/api/v1
+http://localhost:3001/api/v1
 ```
 
 WebSocket:
 
 ```text
-ws://localhost:3000/ws?token=<access_token>
+ws://localhost:3001/ws?token=<access_token>
 ```
 
 API contract yang digunakan mengikuti `API_ROUTES.md`.

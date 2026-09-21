@@ -1,26 +1,168 @@
+/* ─── Google Fonts: Space Grotesk + Space Mono ───────────────────────────── */
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap");
+
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/* ─── Neo-Brutalism Design System ───────────────────────────────────────── */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Colors */
+  --color-nb-black: #000000;
+  --color-nb-white: #ffffff;
+  --color-nb-yellow: #f5c400;
+  --color-nb-yellow-light: #ffd93d;
+  --color-nb-yellow-dark: #c49b00;
+
+  --color-nb-gray-50: #f9f9f9;
+  --color-nb-gray-100: #ececec;
+  --color-nb-gray-200: #d9d9d9;
+  --color-nb-gray-300: #b8b8b8;
+  --color-nb-gray-400: #909090;
+  --color-nb-gray-500: #6b6b6b;
+  --color-nb-gray-600: #4a4a4a;
+  --color-nb-gray-700: #2d2d2d;
+  --color-nb-gray-800: #1a1a1a;
+  --color-nb-gray-900: #0d0d0d;
+
+  --color-nb-red: #e63946;
+  --color-nb-green: #2dc653;
+  --color-nb-blue: #1d70b8;
+  --color-nb-orange: #f4501e;
+
+  /* Shadows — hard, no blur */
+  --shadow-nb-sm: 2px 2px 0px #000000;
+  --shadow-nb-md: 4px 4px 0px #000000;
+  --shadow-nb-lg: 6px 6px 0px #000000;
+  --shadow-nb-xl: 8px 8px 0px #000000;
+
+  /* Border */
+  --border-nb: 2px solid #000000;
+
+  /* Typography */
+  --font-sans: "Space Grotesk", system-ui, sans-serif;
+  --font-mono: "Space Mono", "Courier New", monospace;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+
+  /* Radius — 0px always (Neo-Brutalism) */
+  --radius-none: 0px;
+
+  /* Transition */
+  --transition-nb: all 0.1s ease;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* ─── Global Reset & Base ────────────────────────────────────────────────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  border-radius: 0px !important; /* Enforce Neo-Brutalism no-radius */
+}
+
+html {
+  font-family: var(--font-sans);
+  background-color: #f9f9f9;
+  color: #000000;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  min-height: 100vh;
+  background-color: #f9f9f9;
+  color: #000000;
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* ─── Neo-Brutalism Utility Classes ──────────────────────────────────────── */
+
+/* Hard shadows */
+.nb-shadow-sm  { box-shadow: 2px 2px 0px #000; }
+.nb-shadow-md  { box-shadow: 4px 4px 0px #000; }
+.nb-shadow-lg  { box-shadow: 6px 6px 0px #000; }
+.nb-shadow-xl  { box-shadow: 8px 8px 0px #000; }
+
+/* Border */
+.nb-border     { border: 2px solid #000; }
+.nb-border-t   { border-top: 2px solid #000; }
+.nb-border-b   { border-bottom: 2px solid #000; }
+.nb-border-l   { border-left: 2px solid #000; }
+.nb-border-r   { border-right: 2px solid #000; }
+
+/* Press effect — button push illusion */
+.nb-press {
+  transition: var(--transition-nb);
+}
+.nb-press:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0px #000;
+}
+
+/* Yellow highlight bar (active nav item) */
+.nb-active-bar::before {
+  content: "";
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background-color: #f5c400;
+}
+
+/* ─── Scrollbar ───────────────────────────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #ececec;
+  border-left: 1px solid #000;
+}
+::-webkit-scrollbar-thumb {
+  background: #000;
+  border: 1px solid #000;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #2d2d2d;
+}
+
+/* ─── Focus Visible ──────────────────────────────────────────────────────── */
+:focus-visible {
+  outline: 3px solid #f5c400;
+  outline-offset: 2px;
+}
+
+/* ─── Selection ──────────────────────────────────────────────────────────── */
+::selection {
+  background-color: #f5c400;
+  color: #000000;
+}
+
+/* ─── Typography ─────────────────────────────────────────────────────────── */
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+code, pre, kbd {
+  font-family: var(--font-mono);
+}
+
+/* ─── Form elements base ─────────────────────────────────────────────────── */
+input, textarea, select {
+  font-family: var(--font-sans);
+  border: 2px solid #000;
+  background: #fff;
+  color: #000;
+  outline: none;
+  transition: var(--transition-nb);
+}
+
+input:focus, textarea:focus, select:focus {
+  border-color: #000;
+  box-shadow: 0 0 0 3px #f5c400;
 }
