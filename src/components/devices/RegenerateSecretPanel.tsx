@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import type { DeviceCredentials } from "@/types/device.types";
+import { regenerateSecretApi } from "@/api/devices.api";
 
 interface RegenerateSecretProps {
   deviceId: string; // internal UUID
@@ -39,21 +40,18 @@ export function RegenerateSecretPanel({
   const [copiedSecret, setCopiedSecret] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // TODO: replace with real API call when backend implements the endpoint
   const regenerateMutation = useMutation({
-    mutationFn: async (_vars: { deviceId: string; password: string }) => {
-      // Placeholder — endpoint not yet implemented on backend
-      // return apiClient.post(`/devices/${deviceId}/regenerate-secret`, { accountPassword: password });
-      throw new Error(
-        "Endpoint POST /devices/:id/regenerate-secret belum diimplementasikan di backend. Tambahkan endpoint ini ke backend terlebih dahulu."
-      );
-    },
-    onSuccess: (res: { data?: DeviceCredentials }) => {
-      if (res?.data) {
-        setNewCredentials(res.data);
-        setStep("done");
-        setPassword("");
+    mutationFn: async (vars: { deviceId: string; password: string }) => {
+      const res = await regenerateSecretApi(vars.deviceId, vars.password);
+      if (!res.success || !res.data) {
+        throw new Error(res.error?.message ?? "Failed to regenerate secret");
       }
+      return res.data as DeviceCredentials;
+    },
+    onSuccess: (credentials: DeviceCredentials) => {
+      setNewCredentials(credentials);
+      setStep("done");
+      setPassword("");
     },
     onError: (err) => {
       setError(err instanceof Error ? err.message : "Failed to regenerate secret");

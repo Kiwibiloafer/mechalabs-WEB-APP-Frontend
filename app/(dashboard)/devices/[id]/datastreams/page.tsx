@@ -233,11 +233,6 @@ export default function DatastreamsPage() {
 
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="inline-block bg-[#f5c400] px-2 py-1 mb-2">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-black">
-                Phase 4
-              </span>
-            </div>
             <h1 className="text-3xl font-bold text-black tracking-tight leading-none">
               Datastreams
             </h1>

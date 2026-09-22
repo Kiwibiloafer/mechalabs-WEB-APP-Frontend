@@ -62,7 +62,13 @@ export default function SettingsPage() {
               { label: "First Name", value: user?.firstName },
               { label: "Last Name", value: user?.lastName },
               { label: "Email", value: user?.email },
-              { label: "Role", value: user?.role?.name ?? "—" },
+              {
+                label: "Role",
+                value:
+                  typeof user?.role === "string"
+                    ? user.role
+                    : (user?.role as { name?: string } | undefined)?.name ?? "—",
+              },
             ].map((item) => (
               <div key={item.label} className="flex items-center justify-between border-b border-[#ececec] pb-3 last:border-0 last:pb-0">
                 <dt className="text-[10px] font-bold uppercase tracking-widest text-[#6b6b6b]">

@@ -113,6 +113,40 @@ export function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
               </Link>
             </li>
           ))}
+
+          {/* ── Admin Section (Admin Only) ────────────────────────── */}
+          {user?.role === "ADMIN" && (
+            <>
+              <li className="pt-3 pb-1 px-4">
+                <div className="border-t border-[#222] my-1" />
+                {!collapsed && (
+                  <span className="text-[9px] font-bold uppercase tracking-widest text-[#555]">
+                    System
+                  </span>
+                )}
+              </li>
+              <li>
+                <Link
+                  href="/admin"
+                  className={cn(
+                    "relative flex items-center gap-3 px-4 py-3",
+                    "text-xs font-bold uppercase tracking-widest",
+                    "transition-all duration-100",
+                    "hover:bg-[#1a1a1a] hover:text-[#f5c400]",
+                    isActive("/admin")
+                      ? "bg-[#1a1a1a] text-[#f5c400] border-l-4 border-[#f5c400]"
+                      : "text-[#b8b8b8] border-l-4 border-transparent"
+                  )}
+                  aria-current={isActive("/admin") ? "page" : undefined}
+                >
+                  <span className="text-base flex-shrink-0 text-[#f5c400]" aria-hidden="true">
+                    ⚡
+                  </span>
+                  {!collapsed && <span>Admin</span>}
+                </Link>
+              </li>
+            </>
+          )}
         </ul>
       </nav>
 
@@ -129,7 +163,7 @@ export function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
             </p>
             <p className="text-[10px] text-[#6b6b6b] truncate">{user.email}</p>
             <span className="inline-block mt-1 text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 bg-[#f5c400] text-black">
-              {user.role?.name ?? user.role}
+              {typeof user.role === "string" ? user.role : (user.role as { name?: string })?.name ?? "USER"}
             </span>
           </div>
         )}

@@ -32,9 +32,9 @@ const statusVariant: Record<DeviceStatus, BadgeVariant> = {
 
 function WSStatusBadge({ status }: { status: string }) {
   const map: Record<string, { color: string; label: string; pulse: boolean }> = {
-    connected:    { color: "bg-[#2dc653]", label: "Live", pulse: true },
-    connecting:   { color: "bg-[#f5c400]", label: "Connecting...", pulse: true },
-    error:        { color: "bg-[#e63946]", label: "Disconnected", pulse: false },
+    connected: { color: "bg-[#2dc653]", label: "Live", pulse: true },
+    connecting: { color: "bg-[#f5c400]", label: "Connecting...", pulse: true },
+    error: { color: "bg-[#e63946]", label: "Disconnected", pulse: false },
     disconnected: { color: "bg-[#909090]", label: "Offline", pulse: false },
   };
   const { color, label, pulse } = map[status] ?? map.disconnected;
@@ -136,11 +136,10 @@ function DeviceMonitorCard({
 
   return (
     <div
-      className={`border-2 p-4 transition-all ${
-        isSubscribed
+      className={`border-2 p-4 transition-all ${isSubscribed
           ? "border-[#f5c400] shadow-[4px_4px_0px_#f5c400]"
           : "border-black shadow-[2px_2px_0px_#000] hover:shadow-[4px_4px_0px_#000]"
-      }`}
+        }`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex-1 min-w-0">
@@ -317,7 +316,7 @@ export default function MonitoringPage() {
         <div>
           <div className="inline-block bg-[#f5c400] px-2 py-1 mb-2">
             <span className="text-[10px] font-bold uppercase tracking-widest text-black">
-              Phase 7 — Real-Time
+              Real-Time
             </span>
           </div>
           <h1 className="text-3xl font-bold text-black tracking-tight leading-none">
@@ -427,8 +426,8 @@ export default function MonitoringPage() {
                 {status === "connecting"
                   ? "Establishing connection to WebSocket server..."
                   : status === "error"
-                  ? "Connection failed. Retrying automatically..."
-                  : "Not connected. Reload the page if issue persists."}
+                    ? "Connection failed. Retrying automatically..."
+                    : "Not connected. Reload the page if issue persists."}
               </p>
             </div>
           )}

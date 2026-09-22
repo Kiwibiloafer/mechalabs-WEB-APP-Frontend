@@ -63,3 +63,18 @@ export async function deleteDeviceApi(
 ): Promise<ApiResponse<void>> {
   return apiClient.delete<void>(`${BASE}/${id}`);
 }
+
+/**
+ * POST /devices/:id/regenerate-secret
+ * Body: { accountPassword: string }
+ * Returns: { deviceId, deviceSecret } (shown once only)
+ */
+export async function regenerateSecretApi(
+  id: string,
+  accountPassword: string
+): Promise<ApiResponse<{ deviceId: string; deviceSecret: string }>> {
+  return apiClient.post<{ deviceId: string; deviceSecret: string }>(
+    `${BASE}/${id}/regenerate-secret`,
+    { accountPassword }
+  );
+}

@@ -227,6 +227,10 @@ export default function CommandsPage() {
         <span className="text-black font-bold">Commands</span>
       </nav>
 
+      <div>
+        <h1 className="text-3xl font-bold text-black tracking-tight leading-none">Commands</h1>
+        <p className="text-sm text-[#6b6b6b] mt-1">Send commands to device and inspect history.</p>
+      </div>
       {/* Sub-nav */}
       <div className="flex border-b-2 border-black">
         {subNav.map((tab) => (
@@ -234,21 +238,12 @@ export default function CommandsPage() {
             key={tab.label}
             href={tab.href}
             className={`px-5 py-3 text-xs font-bold uppercase tracking-widest border-r-2 border-black transition-all
-              ${tab.label === "Commands" ? "bg-[#f5c400] text-black" : "bg-white text-[#6b6b6b] hover:bg-[#f9f9f9] hover:text-black"}`}
+                ${tab.label === "Commands" ? "bg-[#f5c400] text-black" : "bg-white text-[#6b6b6b] hover:bg-[#f9f9f9] hover:text-black"}`}
           >
             {tab.label}
           </Link>
         ))}
       </div>
-
-      <div>
-        <div className="inline-block bg-[#f5c400] px-2 py-1 mb-2">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-black">Phase 6</span>
-        </div>
-        <h1 className="text-3xl font-bold text-black tracking-tight leading-none">Commands</h1>
-        <p className="text-sm text-[#6b6b6b] mt-1">Send commands to device and inspect history.</p>
-      </div>
-
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
         {/* ── Command Form ────────────────────────────────────────────── */}
         <div className="lg:col-span-2">

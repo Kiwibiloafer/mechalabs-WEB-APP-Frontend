@@ -93,10 +93,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       );
     }
 
-    const { user: userData, accessToken, refreshToken } = res.data;
+    const { accessToken, refreshToken } = res.data;
     setAccessToken(accessToken);
     setRefreshToken(refreshToken);
-    setUser(userData);
+
+    // Fetch full user profile (includes permissions array) immediately
+    const meRes = await getMeApi();
+    if (meRes.success && meRes.data) {
+      setUser(meRes.data);
+    } else {
+      // Fallback: use login response data with empty permissions
+      setUser({ ...res.data.user, permissions: res.data.user.permissions ?? [] });
+    }
   }, []);
 
   // ── Register ──────────────────────────────────────────────────────────────
@@ -109,10 +117,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       );
     }
 
-    const { user: userData, accessToken, refreshToken } = res.data;
+    const { accessToken, refreshToken } = res.data;
     setAccessToken(accessToken);
     setRefreshToken(refreshToken);
-    setUser(userData);
+
+    // Fetch full user profile (includes permissions array) immediately
+    const meRes = await getMeApi();
+    if (meRes.success && meRes.data) {
+      setUser(meRes.data);
+    } else {
+      // Fallback: use register response data with empty permissions
+      setUser({ ...res.data.user, permissions: res.data.user.permissions ?? [] });
+    }
   }, []);
 
   // ── Logout ────────────────────────────────────────────────────────────────
@@ -130,7 +146,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // ── Permission check ──────────────────────────────────────────────────────
   const hasPermission = useCallback(
     (permission: Permission): boolean => {
-      return user?.permissions.includes(permission) ?? false;
+      return (user?.permissions ?? []).includes(permission);
     },
     [user]
   );
