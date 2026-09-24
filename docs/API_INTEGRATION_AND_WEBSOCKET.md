@@ -90,7 +90,7 @@ interface ApiResponse<T> {
 
 | Method | Endpoint | Description | Query Parameters | Response Data |
 |---|---|---|---|---|
-| `GET` | `/telemetry/:id` | Query historical metrics | `datastream`, `from`, `to`, `limit` | `{ deviceId: string, count: number, points: TelemetryPoint[] }` |
+| `GET` | `/devices/:id/telemetry` | Query historical metrics | `datastream`, `from`, `to`, `limit` | `{ deviceId: string, count: number, points: TelemetryPoint[] }` |
 
 ---
 

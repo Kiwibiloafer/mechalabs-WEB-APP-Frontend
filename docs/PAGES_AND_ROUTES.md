@@ -88,6 +88,7 @@ This document details every page, route, navigation path, and interaction availa
 
 #### Tab 3: Telemetry Charts
 - Queries time-series data from backend InfluxDB.
+- **Real-Time Live Sync**: Menggunakan hook useDeviceWS yang mendengarkan event 'telemetry.updated' untuk otomatis menginvalidasi cache TanStack Query tanpa reload halaman, serta dilengkapi dengan fallback polling otomatis setiap 5 detik (refetchInterval: 5000).
 - **Time Range Selector**: `1 Hour`, `6 Hours`, `24 Hours`, `7 Days`, `30 Days`.
 - **Interactive Recharts Component**: Visualizes sensor readings with tooltips, min/max guides, and timestamp axes.
 - **Raw Data Table**: Tabular view of chronological timestamps and values with CSV/JSON export capability.

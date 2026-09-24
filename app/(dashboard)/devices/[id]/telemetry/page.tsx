@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState, useMemo, useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -24,6 +24,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import type { Datastream } from "@/types/device.types";
 import type { TelemetryPoint } from "@/types/telemetry.types";
+import { useDeviceWS } from "@/features/ws/WSProvider";
 
 // ─── Time range presets ───────────────────────────────────────────────────────
 
@@ -85,6 +86,7 @@ export default function TelemetryPage() {
   const [limit, setLimit] = useState(200);
   const [chartType, setChartType] = useState<"line" | "area">("area");
   const [view, setView] = useState<"chart" | "table">("chart");
+  const queryClient = useQueryClient();
 
   // Compute from/to for query
   const { from, to } = useMemo(() => {
@@ -121,6 +123,17 @@ export default function TelemetryPage() {
       }),
     select: (r) => r.data?.points ?? [],
     enabled: true,
+    // Polling fallback — refetch every 5 seconds
+    refetchInterval: 5000,
+  });
+
+  // ── Real-time WebSocket updates ───────────────────────────────────────────
+  const handleTelemetryUpdated = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ["telemetry", deviceId] });
+  }, [queryClient, deviceId]);
+
+  useDeviceWS(deviceId, {
+    "telemetry.updated": handleTelemetryUpdated,
   });
 
   const datastreams = dsQuery.data ?? [];
