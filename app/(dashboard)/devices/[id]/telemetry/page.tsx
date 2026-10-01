@@ -78,7 +78,8 @@ export default function TelemetryPage() {
   const deviceId = params.id;
 
   // Filters state
-  const [selectedDs, setSelectedDs] = useState<string>("");
+  const [selectedDsKeys, setSelectedDsKeys] = useState<string[]>([]);  // empty = all configured
+  const [dsDropdownOpen, setDsDropdownOpen] = useState(false);
   const [preset, setPreset] = useState<number>(24); // hours
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
@@ -113,10 +114,12 @@ export default function TelemetryPage() {
   });
 
   const telemetryQuery = useQuery({
-    queryKey: ["telemetry", deviceId, selectedDs, from, to, limit],
+    // When multiple keys selected, fetch all (no datastream param) — filter client-side
+    // When exactly one key selected, pass it to backend for efficient InfluxDB filtering
+    queryKey: ["telemetry", deviceId, selectedDsKeys, from, to, limit],
     queryFn: () =>
       getTelemetryApi(deviceId, {
-        datastream: selectedDs || undefined,
+        datastream: selectedDsKeys.length === 1 ? selectedDsKeys[0] : undefined,
         from: from as string | undefined,
         to: to as string | undefined,
         limit,
@@ -137,15 +140,41 @@ export default function TelemetryPage() {
   });
 
   const datastreams = dsQuery.data ?? [];
-  const points: TelemetryPoint[] = telemetryQuery.data ?? [];
+  const allPoints: TelemetryPoint[] = telemetryQuery.data ?? [];
 
-  // Find selected datastream metadata for unit display
-  const selectedDsMeta = datastreams.find((ds) => ds.key === selectedDs);
+  // Set of configured READ datastream keys (used for frontend double-check filtering)
+  const configuredKeySet = useMemo(
+    () => new Set(datastreams.map((ds) => ds.key)),
+    [datastreams]
+  );
+
+  // Frontend double-check: hide points whose key has no configured datastream
+  // Also apply multiselect filter
+  const points = useMemo(() => {
+    return allPoints.filter((p) => {
+      // If no datastreams configured at all, show everything (graceful fallback)
+      if (configuredKeySet.size === 0) return true;
+      // Must be a configured key
+      if (!configuredKeySet.has(p.datastream)) return false;
+      // Apply multiselect filter (empty = show all configured)
+      if (selectedDsKeys.length > 0) return selectedDsKeys.includes(p.datastream);
+      return true;
+    });
+  }, [allPoints, configuredKeySet, selectedDsKeys]);
+
+  // Lookup map: raw key → display name (falls back to raw key if no datastream configured)
+  const dsNameMap = useMemo(
+    () => Object.fromEntries(datastreams.map((ds) => [ds.key, ds.name])),
+    [datastreams]
+  );
+
+  // Find selected datastream metadata for unit display (first selected key)
+  const selectedDsMeta = datastreams.find((ds) => ds.key === selectedDsKeys[0]);
 
   // Group points by datastream for multi-line chart
   const chartData = useMemo(() => {
     if (!points.length) return [];
-    // Build time-indexed map
+    // Build time-indexed map (keyed by raw datastream key for recharts dataKey lookup)
     const map = new Map<string, Record<string, number | string | boolean>>();
     points.forEach((p) => {
       const key = p.time;
@@ -157,7 +186,7 @@ export default function TelemetryPage() {
     );
   }, [points]);
 
-  // All unique datastream keys in the result
+  // All unique datastream keys in the (filtered) result
   const dsKeys = useMemo(
     () => [...new Set(points.map((p) => p.datastream))],
     [points]
@@ -229,24 +258,79 @@ export default function TelemetryPage() {
       {/* ── Filters ─────────────────────────────────────────────────────── */}
       <Card shadow="sm" padding="md">
         <div className="flex flex-wrap gap-4 items-end">
-          {/* Datastream selector */}
-          <div className="flex flex-col gap-1.5 min-w-[180px]">
+          {/* Datastream multiselect */}
+          <div className="flex flex-col gap-1.5 min-w-[220px] relative">
             <label className="text-[10px] font-bold uppercase tracking-widest text-[#6b6b6b]">
               Datastream
             </label>
-            <select
-              value={selectedDs}
-              onChange={(e) => setSelectedDs(e.target.value)}
-              className="px-3 py-2 text-sm font-medium bg-white text-black border-2 border-black focus:outline-none focus:ring-3 focus:ring-[#f5c400]"
+            <button
               id="telemetry-ds-select"
+              type="button"
+              onClick={() => setDsDropdownOpen((o) => !o)}
+              className="px-3 py-2 text-sm font-medium bg-white text-black border-2 border-black focus:outline-none focus:ring-3 focus:ring-[#f5c400] text-left flex items-center justify-between gap-2"
             >
-              <option value="">All datastreams</option>
-              {datastreams.map((ds) => (
-                <option key={ds.key} value={ds.key}>
-                  {ds.name} ({ds.key})
-                </option>
-              ))}
-            </select>
+              <span className="truncate">
+                {selectedDsKeys.length === 0
+                  ? "All configured"
+                  : selectedDsKeys.length === 1
+                  ? (dsNameMap[selectedDsKeys[0]] ?? selectedDsKeys[0])
+                  : `${selectedDsKeys.length} selected`}
+              </span>
+              <span className="text-[#6b6b6b] text-xs font-mono flex-shrink-0">{dsDropdownOpen ? "▲" : "▼"}</span>
+            </button>
+
+            {dsDropdownOpen && (
+              <div className="absolute top-full left-0 z-50 bg-white border-2 border-black shadow-[4px_4px_0px_#000] min-w-[220px] mt-1">
+                {/* Clear option */}
+                <button
+                  type="button"
+                  onClick={() => { setSelectedDsKeys([]); setDsDropdownOpen(false); }}
+                  className={`w-full text-left px-4 py-2.5 text-xs font-bold uppercase tracking-widest border-b border-[#e5e5e5] transition-colors ${
+                    selectedDsKeys.length === 0 ? "bg-[#f5c400] text-black" : "hover:bg-[#f5f5f5] text-[#6b6b6b]"
+                  }`}
+                >
+                  All configured
+                </button>
+                {datastreams.map((ds) => {
+                  const checked = selectedDsKeys.includes(ds.key);
+                  return (
+                    <label
+                      key={ds.key}
+                      className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors border-b border-[#e5e5e5] last:border-0 ${
+                        checked ? "bg-[#fffae8]" : "hover:bg-[#f5f5f5]"
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 flex-shrink-0 border-2 flex items-center justify-center font-black text-[10px] transition-colors ${
+                          checked ? "border-black bg-[#f5c400] text-black" : "border-black bg-white"
+                        }`}
+                      >
+                        {checked ? "✓" : ""}
+                      </span>
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={checked}
+                        onChange={() => {
+                          setSelectedDsKeys((prev) =>
+                            prev.includes(ds.key)
+                              ? prev.filter((k) => k !== ds.key)
+                              : [...prev, ds.key]
+                          );
+                        }}
+                      />
+                      <span className="flex-1 min-w-0">
+                        <span className="text-xs font-bold text-black block">{ds.name}</span>
+                        <code className="text-[10px] font-mono text-[#6b6b6b]">{ds.key}</code>
+                      </span>
+                    </label>
+                  );
+                })}
+                {datastreams.length === 0 && (
+                  <div className="px-4 py-3 text-xs text-[#6b6b6b] italic">No configured datastreams</div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Time range presets */}
@@ -363,9 +447,9 @@ export default function TelemetryPage() {
             <EmptyState
               title="No telemetry data"
               description={
-                selectedDs
-                  ? `No data for "${selectedDs}" in this time range`
-                  : "No data available for the selected time range"
+                selectedDsKeys.length > 0
+                  ? `No data for selected datastream(s) in this time range`
+                  : "No data available for the selected time range. Make sure your device is publishing telemetry and datastreams are configured."
               }
             />
           ) : view === "chart" ? (
@@ -408,6 +492,7 @@ export default function TelemetryPage() {
                             key={key}
                             type="monotone"
                             dataKey={key}
+                            name={dsNameMap[key] ?? key}
                             stroke={CHART_COLORS[i % CHART_COLORS.length]}
                             fill={`${CHART_COLORS[i % CHART_COLORS.length]}20`}
                             strokeWidth={2}
@@ -435,6 +520,7 @@ export default function TelemetryPage() {
                             key={key}
                             type="monotone"
                             dataKey={key}
+                            name={dsNameMap[key] ?? key}
                             stroke={CHART_COLORS[i % CHART_COLORS.length]}
                             strokeWidth={2}
                             dot={false}
@@ -471,8 +557,14 @@ export default function TelemetryPage() {
                         </span>
                       </div>
                       <div className="col-span-4 px-4 py-3">
-                        <code className="text-xs font-mono font-bold text-black">{pt.datastream}</code>
-                        {dsMeta && <span className="text-[10px] text-[#6b6b6b] ml-2">{dsMeta.name}</span>}
+                        <span className="text-xs font-bold text-black">
+                          {dsMeta ? dsMeta.name : pt.datastream}
+                        </span>
+                        {dsMeta && (
+                          <code className="text-[10px] font-mono text-[#6b6b6b] ml-2 bg-[#f5f5f5] px-1">
+                            {pt.datastream}
+                          </code>
+                        )}
                       </div>
                       <div className="col-span-3 px-4 py-3">
                         <span className="text-xs font-mono font-bold text-[#0d0d0d] bg-[#f5c400] px-2 py-0.5">

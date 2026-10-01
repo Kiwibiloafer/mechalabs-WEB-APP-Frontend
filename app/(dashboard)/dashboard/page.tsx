@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useAuth } from "@/features/auth/useAuth";
 import { useWS } from "@/features/ws/WSProvider";
 import { getDevicesApi } from "@/api/devices.api";
+import { getHealthApi } from "@/api/health.api";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { LoadingState } from "@/components/ui/States";
@@ -64,29 +65,67 @@ function StatCard({
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const { status: wsStatus } = useWS();
+  const { status: wsStatus, on, off, subscribe, unsubscribe } = useWS();
+  const queryClient = useQueryClient();
 
-  // Fetch first 50 devices — enough for overview stats
+  // Real-time backend & services health status
+  const healthQuery = useQuery({
+    queryKey: ["health"],
+    queryFn: getHealthApi,
+    refetchInterval: 10_000, // refresh health every 10s
+    retry: 1,
+  });
+  const healthData = healthQuery.data?.data;
+  const isMqttOk = healthData?.services?.mqtt === "connected";
+  const isApiOk = healthData?.status === "ok";
+
+  // Fetch first 50 devices — synced with healthQuery (every 10s)
   const devicesQuery = useQuery({
     queryKey: ["devices", 0],
     queryFn: () => getDevicesApi({ skip: 0, take: 50 }),
     select: (r) => r.data,
-    refetchInterval: 60_000, // refresh every minute
+    refetchInterval: 10_000, // refresh every 10s matching health check
   });
 
   const devices = devicesQuery.data?.devices ?? [];
   const total = devicesQuery.data?.total ?? 0;
 
+  // Auto-subscribe to all loaded devices for real-time WebSocket status updates
+  useEffect(() => {
+    if (devices.length > 0) {
+      devices.forEach((d) => subscribe(d.deviceId));
+      return () => {
+        devices.forEach((d) => unsubscribe(d.deviceId));
+      };
+    }
+  }, [devices, subscribe, unsubscribe]);
+
+  // Invalidate devices cache immediately whenever device status changes or telemetry arrives
+  useEffect(() => {
+    const handleDeviceUpdate = () => {
+      queryClient.invalidateQueries({ queryKey: ["devices"] });
+    };
+    on("device.status", handleDeviceUpdate);
+    on("telemetry.updated", handleDeviceUpdate);
+    return () => {
+      off("device.status", handleDeviceUpdate);
+      off("telemetry.updated", handleDeviceUpdate);
+    };
+  }, [on, off, queryClient]);
+
   const stats = useMemo(() => {
     const byStatus = (s: DeviceStatus) =>
       devices.filter((d) => d.status === s).length;
+    // If MQTT broker is disconnected, devices cannot be connected live
+    const realOnline = isMqttOk ? byStatus("ONLINE") : 0;
+    const realOffline = isMqttOk ? byStatus("OFFLINE") : total;
     return {
       total,
-      online: byStatus("ONLINE"),
-      offline: byStatus("OFFLINE"),
-      unknown: byStatus("UNKNOWN"),
+      online: realOnline,
+      offline: realOffline,
+      unknown: isMqttOk ? byStatus("UNKNOWN") : 0,
     };
-  }, [devices, total]);
+  }, [devices, total, isMqttOk]);
 
   const recentDevices = devices.slice(0, 5);
 
@@ -208,52 +247,117 @@ export default function DashboardPage() {
           </Card.Header>
           <Card.Body>
             <div className="space-y-3">
-              {/* Connectivity bar */}
-              {total > 0 && (
-                <div>
-                  <div className="flex justify-between mb-1">
+              {/* Connectivity bar — Live synced with Health & WebSocket */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <div className="flex items-center gap-1.5">
+                    {isMqttOk && isApiOk && stats.online > 0 && (
+                      <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#2dc653] opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-[#2dc653]" />
+                      </span>
+                    )}
                     <span className="text-[10px] font-bold uppercase tracking-widest text-[#6b6b6b]">
                       Fleet Online
                     </span>
-                    <span className="text-[10px] font-mono text-black">
-                      {stats.online}/{total}
-                    </span>
                   </div>
-                  <div className="h-3 border-2 border-black bg-[#f9f9f9] overflow-hidden">
-                    <div
-                      className="h-full bg-[#2dc653] transition-all duration-700"
-                      style={{ width: `${total > 0 ? (stats.online / total) * 100 : 0}%` }}
-                    />
+                  <div className="flex items-center gap-2">
+                    {!isMqttOk ? (
+                      <span className="text-[10px] font-bold font-mono text-[#e63946] uppercase">
+                        Broker Offline
+                      </span>
+                    ) : (
+                      <>
+                        <span className="text-[10px] font-mono font-bold text-black">
+                          {stats.online}/{total}
+                        </span>
+                        {total > 0 && (
+                          <span className="text-[9px] font-mono px-1.5 py-0.5 bg-[#f5c400] text-black font-bold border border-black shadow-[1px_1px_0px_#000]">
+                            {Math.round((stats.online / total) * 100)}%
+                          </span>
+                        )}
+                      </>
+                    )}
                   </div>
                 </div>
-              )}
+                <div className="h-3 border-2 border-black bg-[#f9f9f9] overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-700 ${
+                      !isMqttOk
+                        ? "bg-[#e63946]"
+                        : stats.online > 0
+                        ? "bg-[#2dc653]"
+                        : "bg-[#909090]"
+                    }`}
+                    style={{
+                      width: !isMqttOk
+                        ? "0%"
+                        : `${total > 0 ? (stats.online / total) * 100 : 0}%`,
+                    }}
+                  />
+                </div>
+                {total === 0 && (
+                  <p className="text-[10px] text-[#909090] mt-1 font-mono">
+                    No devices registered yet
+                  </p>
+                )}
+              </div>
 
-              {/* Status items */}
-              {[
-                {
-                  label: "API Server",
-                  status: "operational",
-                  color: "text-[#2dc653]",
-                  icon: "✓",
-                },
-                {
-                  label: "WebSocket",
-                  status: wsStatus === "connected" ? "live" : wsStatus,
-                  color:
-                    wsStatus === "connected"
-                      ? "text-[#2dc653]"
-                      : wsStatus === "connecting"
+              {/* Real status items */}
+              {(() => {
+                const isHealthLoading = healthQuery.isLoading;
+                const isApiOk = healthData?.status === "ok";
+                const isMqttOk = healthData?.services?.mqtt === "connected";
+                const isDbOk = healthData?.services?.database === "connected";
+
+                return [
+                  {
+                    label: "API Server",
+                    status: isHealthLoading ? "checking" : isApiOk ? "operational" : "offline",
+                    color: isHealthLoading ? "text-[#f5c400]" : isApiOk ? "text-[#2dc653]" : "text-[#e63946]",
+                    icon: isHealthLoading ? "…" : isApiOk ? "✓" : "✗",
+                  },
+                  {
+                    label: "WebSocket",
+                    status: wsStatus === "connected" ? "live" : wsStatus === "connecting" ? "connecting" : "offline",
+                    color:
+                      wsStatus === "connected"
+                        ? "text-[#2dc653]"
+                        : wsStatus === "connecting"
+                        ? "text-[#f5c400]"
+                        : "text-[#e63946]",
+                    icon: wsStatus === "connected" ? "✓" : wsStatus === "connecting" ? "⚡" : "✗",
+                  },
+                  {
+                    label: "MQTT Broker",
+                    status: isHealthLoading
+                      ? "checking"
+                      : isMqttOk
+                      ? "connected"
+                      : "disconnected",
+                    color: isHealthLoading
                       ? "text-[#f5c400]"
+                      : isMqttOk
+                      ? "text-[#2dc653]"
                       : "text-[#e63946]",
-                  icon: wsStatus === "connected" ? "✓" : "⚡",
-                },
-                {
-                  label: "MQTT Broker",
-                  status: stats.online > 0 ? "active" : "idle",
-                  color: stats.online > 0 ? "text-[#2dc653]" : "text-[#909090]",
-                  icon: stats.online > 0 ? "✓" : "—",
-                },
-              ].map((item) => (
+                    icon: isHealthLoading ? "…" : isMqttOk ? "✓" : "✗",
+                  },
+                  {
+                    label: "Database",
+                    status: isHealthLoading
+                      ? "checking"
+                      : isDbOk
+                      ? "connected"
+                      : "disconnected",
+                    color: isHealthLoading
+                      ? "text-[#f5c400]"
+                      : isDbOk
+                      ? "text-[#2dc653]"
+                      : "text-[#e63946]",
+                    icon: isHealthLoading ? "…" : isDbOk ? "✓" : "✗",
+                  },
+                ];
+              })().map((item) => (
                 <div
                   key={item.label}
                   className="flex items-center justify-between border border-[#ececec] px-4 py-3"

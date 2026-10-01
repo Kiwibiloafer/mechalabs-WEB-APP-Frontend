@@ -131,6 +131,7 @@ ws://localhost:3001/ws?token=<accessToken>
 ### 3.2 Client → Server Frames
 
 #### Subscribe to Device Channel
+> ⚠ **Important:** `deviceId` here must be the **human-readable MQTT Device ID** (e.g. `DEV-4A9AE932`), not the PostgreSQL UUID (`device.id`). The backend broadcasts events using this human-readable ID.
 ```json
 {
   "type": "subscribe",
@@ -157,15 +158,19 @@ ws://localhost:3001/ws?token=<accessToken>
 ### 3.3 Server → Client Frames
 
 #### Telemetry Update (`telemetry.updated`)
-Sent whenever an edge device publishes to `v1/devices/{id}/telemetry`:
+Sent whenever an edge device publishes to `v1/devices/{id}/telemetry`.
+> ⚠ **Important:** The `data` field contains a nested object with all sensor keys, not a flat `{key, value}` pair.
 ```json
 {
   "type": "telemetry.updated",
   "deviceId": "DEV-A8F1",
   "data": {
-    "key": "temperature",
-    "value": 42.8,
-    "timestamp": "2026-09-22T19:00:00Z"
+    "timestamp": "2026-09-30T15:00:00Z",
+    "data": {
+      "temperature": 28.5,
+      "humidity": 62,
+      "relay_state": false
+    }
   }
 }
 ```
@@ -210,3 +215,14 @@ Sent when a hardware command transitions state (e.g. acknowledged by device):
 
 2. **WebSocket Fallback**:
    - If WebSocket connection drops, UI gracefully falls back to polling or historical InfluxDB data queries without crashing.
+
+---
+
+## 5. WebSocket Provider Behavior (`src/features/ws/WSProvider.tsx`)
+
+The `WSProvider` singleton manages the single WebSocket connection for the entire app:
+
+- **Connect on Auth**: WSProvider watches `isAuthenticated` from `AuthProvider`. The WebSocket connects only **after** the auth session is fully restored (avoiding a race condition where `getAccessToken()` returns null on page load).
+- **Auto-disconnect on Logout**: When `isAuthenticated` becomes false, the WebSocket is cleanly closed.
+- **Reconnect**: On unexpected close, automatically retries up to 5 times with exponential backoff (3s × attempt).
+- **Device Subscription**: Components call `useDeviceWS(deviceId, handlers)` to subscribe to a device's events. Subscribe/unsubscribe messages use `device.deviceId` (human-readable MQTT ID).

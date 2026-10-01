@@ -220,29 +220,46 @@ export default function MonitoringPage() {
   const devices = devicesQuery.data ?? [];
 
   // Build device name map for live feed labels
+  // Keyed by device.deviceId (human-readable MQTT ID) — matches WS broadcast key
   const deviceNameMap = Object.fromEntries(
-    devices.map((d) => [d.id, d.name])
+    devices.map((d) => [d.deviceId, d.name])
   );
 
   // ── WS handlers ──────────────────────────────────────────────────────────
   const handleTelemetry = useCallback(
     (event: WSEvent) => {
-      const data = event.data as { key: string; value: string | number | boolean };
+      // Backend sends: { timestamp: string; data: { [key]: value } }
+      // One telemetry payload may contain multiple datastream key-value pairs
+      const payload = event.data as {
+        timestamp: string;
+        data: Record<string, string | number | boolean>;
+      };
+      const dataEntries = Object.entries(payload?.data ?? {});
+      if (dataEntries.length === 0) return;
+
+      const deviceName =
+        deviceNameMap[event.deviceId] ?? event.deviceId.slice(0, 8);
+      const ts = new Date();
+
       setLiveFeed((prev) => {
-        const next: LiveTelemetryPoint = {
-          key: data.key,
-          value: data.value,
-          ts: new Date(),
+        const newPoints: LiveTelemetryPoint[] = dataEntries.map(([key, value]) => ({
+          key,
+          value,
+          ts,
           deviceId: event.deviceId,
-          deviceName: deviceNameMap[event.deviceId] ?? event.deviceId.slice(0, 8),
-        };
-        return [...prev.slice(-(MAX_FEED_ITEMS - 1)), next];
+          deviceName,
+        }));
+        return [
+          ...prev.slice(-(MAX_FEED_ITEMS - newPoints.length)),
+          ...newPoints,
+        ];
       });
+
       setLastTelemetry((prev) => ({
         ...prev,
         [event.deviceId]: {
           ...(prev[event.deviceId] ?? {}),
-          [data.key]: data.value,
+          ...payload.data,
         },
       }));
     },
@@ -301,7 +318,7 @@ export default function MonitoringPage() {
   }
 
   function handleSubscribeAll() {
-    devices.forEach((d) => handleSubscribe(d.id));
+    devices.forEach((d) => handleSubscribe(d.deviceId));
   }
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -397,11 +414,11 @@ export default function MonitoringPage() {
               <DeviceMonitorCard
                 key={device.id}
                 device={device}
-                isSubscribed={subscribedIds.has(device.id)}
-                liveStatus={deviceStatuses[device.id] ?? device.status}
-                lastTelemetry={lastTelemetry[device.id] ?? {}}
-                onSubscribe={() => handleSubscribe(device.id)}
-                onUnsubscribe={() => handleUnsubscribe(device.id)}
+                isSubscribed={subscribedIds.has(device.deviceId)}
+                liveStatus={deviceStatuses[device.deviceId] ?? device.status}
+                lastTelemetry={lastTelemetry[device.deviceId] ?? {}}
+                onSubscribe={() => handleSubscribe(device.deviceId)}
+                onUnsubscribe={() => handleUnsubscribe(device.deviceId)}
               />
             ))}
           </div>

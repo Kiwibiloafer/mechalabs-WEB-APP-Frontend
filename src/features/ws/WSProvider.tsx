@@ -5,12 +5,12 @@ import {
   useContext,
   useEffect,
   useState,
-  useRef,
   useCallback,
   type ReactNode,
 } from "react";
 import { wsManager, type WSConnectionStatus, type WSEvent, type WSEventType } from "@/utils/ws";
 import { getAccessToken } from "@/utils/token";
+import { useAuth } from "@/features/auth/useAuth";
 
 // ─── Context ─────────────────────────────────────────────────────────────────
 
@@ -30,26 +30,33 @@ export function WSProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<WSConnectionStatus>(
     wsManager.getStatus()
   );
-  const connectedRef = useRef(false);
 
-  // Connect WebSocket when provider mounts (user is authenticated at this point)
+  // Watch authentication state from AuthProvider.
+  // This fixes the race condition where WSProvider mounted before AuthProvider
+  // finished restoring the session (getMeApi is async), so getAccessToken()
+  // returned null and wsManager.connect() was never called.
+  const { isAuthenticated } = useAuth();
+
   useEffect(() => {
-    if (connectedRef.current) return;
-    connectedRef.current = true;
-
-    const token = getAccessToken();
-    if (token) {
-      wsManager.connect(token);
-    }
-
+    // Register status listener once on mount
     wsManager.onStatusChange(setStatus);
-
     return () => {
       wsManager.offStatusChange(setStatus);
-      // Don't disconnect on unmount — let it live across navigation.
-      // Only disconnect on explicit logout (done in AuthProvider).
     };
   }, []);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      // Auth session is fully restored — token is now available in memory
+      const token = getAccessToken();
+      if (token) {
+        wsManager.connect(token);
+      }
+    } else {
+      // User logged out — close WebSocket
+      wsManager.disconnect();
+    }
+  }, [isAuthenticated]);
 
   const subscribe = useCallback((deviceId: string) => {
     wsManager.subscribe(deviceId);
