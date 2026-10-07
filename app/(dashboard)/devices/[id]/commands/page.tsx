@@ -9,239 +9,17 @@ import { getDatastreamsApi } from "@/api/datastreams.api";
 import { getDeviceByIdApi } from "@/api/devices.api";
 import { getTelemetryApi } from "@/api/telemetry.api";
 import { useDeviceWS } from "@/features/ws/WSProvider";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { LoadingState, EmptyState, ErrorState } from "@/components/ui/States";
+import { LoadingState, EmptyState } from "@/components/ui/States";
 import { PermissionGate } from "@/features/auth/PermissionGate";
 import type { Datastream } from "@/types/device.types";
 import type { Command, CommandStatus } from "@/types/telemetry.types";
-
-// ─── Status badge ─────────────────────────────────────────────────────────────
-type BadgeVariant = "pending" | "info" | "success" | "error" | "warning";
-const statusVariant: Record<CommandStatus, BadgeVariant> = {
-  PENDING: "pending",
-  SENT: "info",
-  SUCCESS: "success",
-  FAILED: "error",
-  TIMEOUT: "warning",
-};
-
-// ─── Dynamic input based on DataType ──────────────────────────────────────────
-function DataTypeInput({
-  datastream,
-  value,
-  onChange,
-}: {
-  datastream: Datastream;
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  const base =
-    "w-full px-4 py-2.5 text-sm font-medium bg-white text-black border-2 border-black focus:outline-none focus:ring-3 focus:ring-[#f5c400]";
-
-  const isNumeric = datastream.dataType === "INTEGER" || datastream.dataType === "DOUBLE";
-  const hasMinMaxOrActuator =
-    isNumeric &&
-    (datastream.minValue != null ||
-      datastream.maxValue != null ||
-      datastream.category === "ACTUATOR");
-
-  if (hasMinMaxOrActuator) {
-    const min = datastream.minValue ?? 0;
-    const max = datastream.maxValue ?? (datastream.category === "ACTUATOR" ? 180 : 100);
-    const step = datastream.dataType === "INTEGER" ? 1 : 0.01;
-    const numValue = value !== "" ? Number(value) : min;
-    const mid =
-      datastream.dataType === "INTEGER"
-        ? Math.round((min + max) / 2)
-        : Number(((min + max) / 2).toFixed(2));
-
-    return (
-      <div className="space-y-3 bg-[#fdfdfd] p-3.5 border-2 border-black">
-        {/* Click-to-type number input */}
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#6b6b6b]">
-              Target Value
-            </span>
-            <span className="text-[10px] font-mono text-[#909090]">
-              Click number to type directly
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="number"
-              step={step}
-              min={min}
-              max={max}
-              value={value}
-              onChange={(e) => onChange(e.target.value)}
-              placeholder={`${min} – ${max}`}
-              className="w-full px-4 py-2 text-xl font-bold font-mono bg-white text-black border-2 border-black focus:outline-none focus:ring-3 focus:ring-[#f5c400]"
-            />
-            {datastream.unit && (
-              <span className="text-xs font-bold text-black border-2 border-black px-3.5 py-2.5 bg-[#f5c400] whitespace-nowrap shadow-[2px_2px_0px_#000]">
-                {datastream.unit}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Range slider */}
-        <div className="space-y-1 pt-1">
-          <div className="flex justify-between text-[10px] font-mono font-bold text-[#6b6b6b]">
-            <span>
-              MIN: {min}
-              {datastream.unit ?? ""}
-            </span>
-            <span className="text-black font-bold uppercase tracking-wider">Slider</span>
-            <span>
-              MAX: {max}
-              {datastream.unit ?? ""}
-            </span>
-          </div>
-          <input
-            type="range"
-            min={min}
-            max={max}
-            step={step}
-            value={Number.isNaN(numValue) ? min : Math.min(Math.max(numValue, min), max)}
-            onChange={(e) => onChange(e.target.value)}
-            className="w-full h-3 bg-[#ececec] rounded-none border-2 border-black accent-[#f5c400] cursor-pointer"
-          />
-        </div>
-
-        {/* Quick Presets & Nudge */}
-        <div className="flex items-center gap-1.5 flex-wrap pt-1">
-          <span className="text-[10px] font-bold uppercase text-[#6b6b6b] mr-1">Presets:</span>
-          <button
-            type="button"
-            onClick={() => onChange(String(min))}
-            className="px-2.5 py-1 text-[10px] font-mono font-bold border border-black bg-white hover:bg-[#f5c400] transition-colors"
-          >
-            {min}
-          </button>
-          <button
-            type="button"
-            onClick={() => onChange(String(mid))}
-            className="px-2.5 py-1 text-[10px] font-mono font-bold border border-black bg-white hover:bg-[#f5c400] transition-colors"
-          >
-            {mid}
-          </button>
-          <button
-            type="button"
-            onClick={() => onChange(String(max))}
-            className="px-2.5 py-1 text-[10px] font-mono font-bold border border-black bg-white hover:bg-[#f5c400] transition-colors"
-          >
-            {max}
-          </button>
-          <div className="ml-auto flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => {
-                const current = value !== "" ? Number(value) : min;
-                const next = Math.max(min, current - step);
-                onChange(
-                  datastream.dataType === "INTEGER" ? String(next) : String(Number(next.toFixed(2)))
-                );
-              }}
-              className="px-2.5 py-0.5 text-sm font-bold border border-black bg-white hover:bg-[#ececec]"
-              title="Decrease"
-            >
-              -
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const current = value !== "" ? Number(value) : min;
-                const next = Math.min(max, current + step);
-                onChange(
-                  datastream.dataType === "INTEGER" ? String(next) : String(Number(next.toFixed(2)))
-                );
-              }}
-              className="px-2.5 py-0.5 text-sm font-bold border border-black bg-white hover:bg-[#ececec]"
-              title="Increase"
-            >
-              +
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  switch (datastream.dataType) {
-    case "BOOLEAN":
-      return (
-        <div className="flex border-2 border-black overflow-hidden">
-          {["true", "false"].map((v) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => onChange(v)}
-              className={`flex-1 px-4 py-2.5 text-xs font-bold uppercase tracking-widest transition-all
-                ${value === v ? "bg-[#f5c400] text-black" : "bg-white text-[#6b6b6b] hover:bg-[#f9f9f9]"}`}
-            >
-              {v === "true" ? "✓ TRUE" : "✗ FALSE"}
-            </button>
-          ))}
-        </div>
-      );
-
-    case "INTEGER":
-      return (
-        <div className="flex gap-2 items-center">
-          <input
-            type="number"
-            step="1"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            placeholder="Enter integer..."
-            className={base}
-          />
-          {datastream.unit && (
-            <span className="text-xs font-bold text-[#6b6b6b] border-2 border-black px-3 py-2.5 bg-[#f9f9f9] whitespace-nowrap">
-              {datastream.unit}
-            </span>
-          )}
-        </div>
-      );
-
-    case "DOUBLE":
-      return (
-        <div className="flex gap-2 items-center">
-          <input
-            type="number"
-            step="0.01"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            placeholder="Enter decimal number..."
-            className={base}
-          />
-          {datastream.unit && (
-            <span className="text-xs font-bold text-[#6b6b6b] border-2 border-black px-3 py-2.5 bg-[#f9f9f9] whitespace-nowrap">
-              {datastream.unit}
-            </span>
-          )}
-        </div>
-      );
-
-    case "STRING":
-    default:
-      return (
-        <input
-          type="text"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="Enter string value..."
-          className={base}
-        />
-      );
-  }
-}
-
-// ─── Page ────────────────────────────────────────────────────────────────────
+import type { WSEvent } from "@/utils/ws";
+import { DataTypeInput } from "@/components/commands/DataTypeInput";
+import { RealtimePositionBanner } from "@/components/commands/RealtimePositionBanner";
+import { CommandHistory } from "@/components/commands/CommandHistory";
+import { DeviceBreadcrumb, DeviceSubNav } from "@/components/devices/DeviceSubNav";
 
 const CMD_PAGE_SIZE = 10;
 
@@ -256,7 +34,7 @@ export default function CommandsPage() {
   const [sendError, setSendError] = useState<string | null>(null);
   const [lastSent, setLastSent] = useState<Command | null>(null);
   const [realtimePositions, setRealtimePositions] = useState<
-    Record<string, { value: any; time?: string }>
+    Record<string, { value: string | number | boolean; time?: string }>
   >({});
 
   // History filters
@@ -303,25 +81,27 @@ export default function CommandsPage() {
 
   // Real-time WebSocket subscriptions
   useDeviceWS(deviceQuery.data?.deviceId ?? "", {
-    "telemetry.updated": (msg: any) => {
-      if (msg.data?.data) {
-        const timestamp = msg.data.timestamp || new Date().toISOString();
+    "telemetry.updated": (msg: WSEvent) => {
+      const payload = msg.data as { timestamp?: string; data?: Record<string, unknown> } | undefined;
+      if (payload?.data) {
+        const timestamp = payload.timestamp || new Date().toISOString();
         setRealtimePositions((prev) => {
           const next = { ...prev };
-          for (const [key, val] of Object.entries(msg.data.data)) {
-            next[key] = { value: val, time: timestamp };
+          for (const [key, val] of Object.entries(payload.data!)) {
+            next[key] = { value: val as string | number | boolean, time: timestamp };
           }
           return next;
         });
       }
     },
-    "command.updated": (msg: any) => {
+    "command.updated": (msg: WSEvent) => {
       qc.invalidateQueries({ queryKey: ["commands", deviceId] });
-      if (msg.data?.datastream && msg.data?.value !== undefined) {
+      const payload = msg.data as { datastream?: string; value?: unknown } | undefined;
+      if (payload?.datastream && payload?.value !== undefined) {
         setRealtimePositions((prev) => ({
           ...prev,
-          [msg.data.datastream]: {
-            value: msg.data.value,
+          [payload.datastream!]: {
+            value: payload.value as string | number | boolean,
             time: new Date().toISOString(),
           },
         }));
@@ -373,46 +153,41 @@ export default function CommandsPage() {
   const writableStreams = dsQuery.data ?? [];
   const commands = commandQuery.data?.commands ?? [];
   const totalCommands = commandQuery.data?.total ?? 0;
-  const totalPages = Math.ceil(totalCommands / CMD_PAGE_SIZE);
   const device = deviceQuery.data;
 
-  const subNav = [
-    { label: "Overview", href: `/devices/${deviceId}` },
-    { label: "Datastreams", href: `/devices/${deviceId}/datastreams` },
-    { label: "Telemetry", href: `/devices/${deviceId}/telemetry` },
-    { label: "Commands", href: `/devices/${deviceId}/commands` },
-  ];
+  const handleSelectDatastream = (ds: Datastream) => {
+    setSelectedDs(ds);
+    const currentPos = realtimePositions[ds.key]?.value;
+    if (ds.dataType === "BOOLEAN") {
+      setInputValue(currentPos !== undefined ? String(currentPos) : "false");
+    } else if (currentPos !== undefined) {
+      setInputValue(String(currentPos));
+    } else if (ds.minValue != null) {
+      setInputValue(String(ds.minValue));
+    } else {
+      setInputValue("");
+    }
+    setSendError(null);
+    setLastSent(null);
+  };
 
   return (
     <div className="space-y-5">
       {/* Breadcrumb */}
-      <nav className="flex items-center gap-2 text-xs text-[#6b6b6b] font-mono">
-        <Link href="/devices" className="hover:text-black">Devices</Link>
-        <span>/</span>
-        <Link href={`/devices/${deviceId}`} className="hover:text-black">
-          {device?.name ?? deviceId}
-        </Link>
-        <span>/</span>
-        <span className="text-black font-bold">Commands</span>
-      </nav>
+      <DeviceBreadcrumb
+        deviceId={deviceId}
+        deviceName={device?.name}
+        currentPage="Commands"
+      />
 
       <div>
         <h1 className="text-3xl font-bold text-black tracking-tight leading-none">Commands</h1>
         <p className="text-sm text-[#6b6b6b] mt-1">Send commands to device and inspect history.</p>
       </div>
+
       {/* Sub-nav */}
-      <div className="flex border-b-2 border-black">
-        {subNav.map((tab) => (
-          <Link
-            key={tab.label}
-            href={tab.href}
-            className={`px-5 py-3 text-xs font-bold uppercase tracking-widest border-r-2 border-black transition-all
-                ${tab.label === "Commands" ? "bg-[#f5c400] text-black" : "bg-white text-[#6b6b6b] hover:bg-[#f9f9f9] hover:text-black"}`}
-          >
-            {tab.label}
-          </Link>
-        ))}
-      </div>
+      <DeviceSubNav deviceId={deviceId} activeTab="Commands" />
+
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
         {/* ── Command Form ────────────────────────────────────────────── */}
         <div className="lg:col-span-2">
@@ -452,21 +227,7 @@ export default function CommandsPage() {
                           <button
                             key={ds.key}
                             type="button"
-                            onClick={() => {
-                              setSelectedDs(ds);
-                              const currentPos = realtimePositions[ds.key]?.value;
-                              if (ds.dataType === "BOOLEAN") {
-                                setInputValue(currentPos !== undefined ? String(currentPos) : "false");
-                              } else if (currentPos !== undefined) {
-                                setInputValue(String(currentPos));
-                              } else if (ds.minValue != null) {
-                                setInputValue(String(ds.minValue));
-                              } else {
-                                setInputValue("");
-                              }
-                              setSendError(null);
-                              setLastSent(null);
-                            }}
+                            onClick={() => handleSelectDatastream(ds)}
                             className={`flex items-center justify-between px-4 py-3 border-2 text-left transition-all
                               ${selectedDs?.key === ds.key
                                 ? "border-[#f5c400] bg-[#f5c400] shadow-[2px_2px_0px_#000]"
@@ -498,42 +259,11 @@ export default function CommandsPage() {
 
                     {/* Real-time Position banner */}
                     {selectedDs && (
-                      <div className="border-2 border-black bg-[#fffae8] p-4 shadow-[3px_3px_0px_#000]">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-bold uppercase tracking-widest text-black flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-[#2dc653] animate-ping" />
-                            Real-Time Position
-                          </span>
-                          {realtimePositions[selectedDs.key]?.time && (
-                            <span className="text-[10px] font-mono text-[#6b6b6b]">
-                              {new Date(realtimePositions[selectedDs.key].time!).toLocaleTimeString()}
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-2 flex items-baseline justify-between flex-wrap gap-2">
-                          <div className="flex items-baseline gap-2">
-                            <span className="text-3xl font-extrabold font-mono text-black">
-                              {realtimePositions[selectedDs.key] !== undefined
-                                ? String(realtimePositions[selectedDs.key].value)
-                                : "Waiting for signal..."}
-                            </span>
-                            {selectedDs.unit && realtimePositions[selectedDs.key] !== undefined && (
-                              <span className="text-sm font-bold font-mono text-[#6b6b6b]">
-                                {selectedDs.unit}
-                              </span>
-                            )}
-                          </div>
-                          {realtimePositions[selectedDs.key] !== undefined && (
-                            <button
-                              type="button"
-                              onClick={() => setInputValue(String(realtimePositions[selectedDs.key].value))}
-                              className="text-[10px] font-bold uppercase tracking-wider text-black border border-black bg-white px-2.5 py-1 hover:bg-[#f5c400] transition-colors shadow-[1px_1px_0px_#000]"
-                            >
-                              Sync Slider ↵
-                            </button>
-                          )}
-                        </div>
-                      </div>
+                      <RealtimePositionBanner
+                        datastream={selectedDs}
+                        position={realtimePositions[selectedDs.key]}
+                        onSync={setInputValue}
+                      />
                     )}
 
                     {/* Value input */}
@@ -592,122 +322,22 @@ export default function CommandsPage() {
 
         {/* ── Command History ─────────────────────────────────────────── */}
         <div className="lg:col-span-3 space-y-4">
-          <Card shadow="md" padding="md">
-            <Card.Header>
-              <Card.Title>
-                Command History
-                {commandQuery.isFetching && (
-                  <span className="ml-2 text-[10px] font-mono text-[#909090] animate-pulse">
-                    ↻ refreshing
-                  </span>
-                )}
-              </Card.Title>
-
-              {/* Status filter */}
-              <select
-                value={filterStatus}
-                onChange={(e) => {
-                  setFilterStatus(e.target.value as CommandStatus | "");
-                  setHistPage(0);
-                }}
-                className="text-xs font-bold border-2 border-black px-2 py-1 bg-white focus:outline-none focus:ring-3 focus:ring-[#f5c400]"
-                id="command-status-filter"
-              >
-                <option value="">All Status</option>
-                {(["PENDING", "SENT", "SUCCESS", "FAILED", "TIMEOUT"] as CommandStatus[]).map(
-                  (s) => (
-                    <option key={s} value={s}>{s}</option>
-                  )
-                )}
-              </select>
-            </Card.Header>
-            <Card.Body>
-              {commandQuery.isLoading && <LoadingState message="Loading commands..." />}
-
-              {commandQuery.isError && (
-                <ErrorState
-                  title="Failed to load commands"
-                  onRetry={() => commandQuery.refetch()}
-                />
-              )}
-
-              {!commandQuery.isLoading && commands.length === 0 && (
-                <EmptyState
-                  title="No commands yet"
-                  description="Send your first command using the form."
-                />
-              )}
-
-              {!commandQuery.isLoading && commands.length > 0 && (
-                <div className="space-y-2">
-                  {commands.map((cmd) => (
-                    <div
-                      key={cmd.id}
-                      className="flex items-center justify-between border-2 border-[#ececec] px-4 py-3 hover:border-black transition-all group"
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <code className="text-xs font-mono font-bold text-black">
-                            {cmd.datastream?.key ?? cmd.datastreamId.slice(0, 8)}
-                          </code>
-                          {cmd.datastream?.name && (
-                            <span className="text-[10px] text-[#6b6b6b]">
-                              {cmd.datastream.name}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-3 mt-1">
-                          <span className="text-sm font-bold text-black font-mono bg-[#f5c400] px-2 py-0.5">
-                            {cmd.value}
-                          </span>
-                          <span className="text-[10px] font-mono text-[#909090]">
-                            {new Date(cmd.createdAt).toLocaleString()}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-end gap-1 ml-4">
-                        <Badge variant={statusVariant[cmd.status]}>
-                          {cmd.status}
-                        </Badge>
-                        {cmd.ackedAt && (
-                          <span className="text-[9px] font-mono text-[#909090]">
-                            acked {new Date(cmd.ackedAt).toLocaleTimeString()}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Pagination */}
-              {totalPages > 1 && (
-                <div className="flex items-center justify-between mt-4 pt-4 border-t-2 border-[#ececec]">
-                  <p className="text-[10px] font-mono text-[#6b6b6b]">
-                    Page {histPage + 1} / {totalPages} — {totalCommands} total
-                  </p>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={histPage === 0}
-                      onClick={() => setHistPage((p) => p - 1)}
-                    >
-                      ← Prev
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={histPage >= totalPages - 1}
-                      onClick={() => setHistPage((p) => p + 1)}
-                    >
-                      Next →
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </Card.Body>
-          </Card>
+          <CommandHistory
+            commands={commands}
+            total={totalCommands}
+            page={histPage}
+            pageSize={CMD_PAGE_SIZE}
+            filterStatus={filterStatus}
+            isLoading={commandQuery.isLoading}
+            isFetching={commandQuery.isFetching}
+            isError={commandQuery.isError}
+            onFilterChange={(s) => {
+              setFilterStatus(s);
+              setHistPage(0);
+            }}
+            onPageChange={setHistPage}
+            onRetry={() => commandQuery.refetch()}
+          />
         </div>
       </div>
     </div>

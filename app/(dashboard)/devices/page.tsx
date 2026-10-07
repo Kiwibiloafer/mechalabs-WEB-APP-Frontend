@@ -11,7 +11,7 @@ import {
   deleteDeviceApi,
 } from "@/api/devices.api";
 import type { Device, DeviceCredentials } from "@/types/device.types";
-import { Badge } from "@/components/ui/Badge";
+import { Badge, DeviceStatusBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { LoadingState, EmptyState, ErrorState } from "@/components/ui/States";
@@ -19,17 +19,8 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DeviceForm, type DeviceFormValues } from "@/components/devices/DeviceForm";
 import { CredentialsBanner } from "@/components/devices/CredentialsBanner";
 import { PermissionGate } from "@/features/auth/PermissionGate";
-import type { DeviceStatus } from "@/types/device.types";
 
 const PAGE_SIZE = 10;
-
-// ─── Device Status Badge mapping ─────────────────────────────────────────────
-type BadgeVariant = "online" | "offline" | "unknown";
-const statusVariant: Record<DeviceStatus, BadgeVariant> = {
-  ONLINE: "online",
-  OFFLINE: "offline",
-  UNKNOWN: "unknown",
-};
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 function formatLastSeen(ts?: string | null) {
@@ -68,36 +59,9 @@ export default function DevicesPage() {
 
   // ── Query ──────────────────────────────────────────────────────────────────
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["devices", page],
+    queryKey: ["devices", "list", page, PAGE_SIZE],
     queryFn: () => getDevicesApi({ skip: page * PAGE_SIZE, take: PAGE_SIZE }),
     select: (res) => res.data,
-  });
-
-  // ── Mutations ─────────────────────────────────────────────────────────────
-  const createMutation = useMutation({
-    mutationFn: createDeviceApi,
-    onSuccess: (res) => {
-      if (res.success && res.data) {
-        setNewCredentials(res.data.credentials);
-        setShowCreateModal(false);
-        qc.invalidateQueries({ queryKey: ["devices"] });
-      }
-    },
-    onError: (err) => {
-      setFormError(err instanceof Error ? err.message : "Failed to create device");
-    },
-  });
-
-  const updateMutation = useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: Parameters<typeof updateDeviceApi>[1] }) =>
-      updateDeviceApi(id, payload),
-    onSuccess: () => {
-      setEditDevice(null);
-      qc.invalidateQueries({ queryKey: ["devices"] });
-    },
-    onError: (err) => {
-      setFormError(err instanceof Error ? err.message : "Failed to update device");
-    },
   });
 
   const deleteMutation = useMutation({
@@ -375,9 +339,7 @@ export default function DevicesPage() {
 
                 {/* Status */}
                 <div className="col-span-2 px-4 py-4 flex items-center">
-                  <Badge variant={statusVariant[device.status]} dot>
-                    {device.status}
-                  </Badge>
+                  <DeviceStatusBadge status={device.status} />
                 </div>
 
                 {/* Firmware */}

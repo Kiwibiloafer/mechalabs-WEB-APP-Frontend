@@ -8,7 +8,7 @@ import { useWS } from "@/features/ws/WSProvider";
 import { getDevicesApi } from "@/api/devices.api";
 import { getHealthApi } from "@/api/health.api";
 import { Card } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
+import { Badge, DeviceStatusBadge } from "@/components/ui/Badge";
 import { LoadingState } from "@/components/ui/States";
 import type { DeviceStatus } from "@/types/device.types";
 
@@ -79,9 +79,9 @@ export default function DashboardPage() {
   const isMqttOk = healthData?.services?.mqtt === "connected";
   const isApiOk = healthData?.status === "ok";
 
-  // Fetch first 50 devices — synced with healthQuery (every 10s)
+  // Fetch first 50 devices for dashboard overview
   const devicesQuery = useQuery({
-    queryKey: ["devices", 0],
+    queryKey: ["devices", "dashboard"],
     queryFn: () => getDevicesApi({ skip: 0, take: 50 }),
     select: (r) => r.data,
     refetchInterval: 10_000, // refresh every 10s matching health check
@@ -90,26 +90,30 @@ export default function DashboardPage() {
   const devices = devicesQuery.data?.devices ?? [];
   const total = devicesQuery.data?.total ?? 0;
 
+  // Track comma-separated deviceIds so subscribe/unsubscribe only triggers when device list actually changes
+  const deviceIdsKey = useMemo(
+    () => devices.map((d) => d.deviceId).sort().join(","),
+    [devices]
+  );
+
   // Auto-subscribe to all loaded devices for real-time WebSocket status updates
   useEffect(() => {
-    if (devices.length > 0) {
-      devices.forEach((d) => subscribe(d.deviceId));
-      return () => {
-        devices.forEach((d) => unsubscribe(d.deviceId));
-      };
-    }
-  }, [devices, subscribe, unsubscribe]);
+    if (!deviceIdsKey) return;
+    const ids = deviceIdsKey.split(",");
+    ids.forEach((id) => subscribe(id));
+    return () => {
+      ids.forEach((id) => unsubscribe(id));
+    };
+  }, [deviceIdsKey, subscribe, unsubscribe]);
 
-  // Invalidate devices cache immediately whenever device status changes or telemetry arrives
+  // Invalidate devices cache immediately whenever a device status change event arrives
   useEffect(() => {
-    const handleDeviceUpdate = () => {
+    const handleDeviceStatusChange = () => {
       queryClient.invalidateQueries({ queryKey: ["devices"] });
     };
-    on("device.status", handleDeviceUpdate);
-    on("telemetry.updated", handleDeviceUpdate);
+    on("device.status", handleDeviceStatusChange);
     return () => {
-      off("device.status", handleDeviceUpdate);
-      off("telemetry.updated", handleDeviceUpdate);
+      off("device.status", handleDeviceStatusChange);
     };
   }, [on, off, queryClient]);
 
@@ -221,18 +225,7 @@ export default function DashboardPage() {
                         {device.deviceId}
                       </code>
                     </div>
-                    <Badge
-                      variant={
-                        device.status === "ONLINE"
-                          ? "online"
-                          : device.status === "OFFLINE"
-                          ? "offline"
-                          : "unknown"
-                      }
-                      dot
-                    >
-                      {device.status}
-                    </Badge>
+                    <DeviceStatusBadge status={device.status} />
                   </Link>
                 ))}
               </div>

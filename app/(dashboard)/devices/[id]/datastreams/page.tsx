@@ -22,6 +22,7 @@ import {
   type DatastreamFormValues,
 } from "@/components/datastreams/DatastreamForm";
 import { PermissionGate } from "@/features/auth/PermissionGate";
+import { DeviceBreadcrumb, DeviceSubNav } from "@/components/devices/DeviceSubNav";
 
 // ─── Direction + Category badges ─────────────────────────────────────────────
 type BadgeVariant = "info" | "warning" | "default" | "online" | "offline" | "unknown" | "pending" | "success" | "error";
@@ -71,35 +72,6 @@ export default function DatastreamsPage() {
   });
 
   // ── Mutations ─────────────────────────────────────────────────────────────
-  const createMutation = useMutation({
-    mutationFn: (payload: Parameters<typeof createDatastreamApi>[1]) =>
-      createDatastreamApi(deviceId, payload),
-    onSuccess: () => {
-      setShowCreate(false);
-      setFormError(null);
-      qc.invalidateQueries({ queryKey: ["datastreams", deviceId] });
-    },
-    onError: (err) =>
-      setFormError(err instanceof Error ? err.message : "Failed to create datastream"),
-  });
-
-  const updateMutation = useMutation({
-    mutationFn: ({
-      key,
-      payload,
-    }: {
-      key: string;
-      payload: Parameters<typeof updateDatastreamApi>[2];
-    }) => updateDatastreamApi(deviceId, key, payload),
-    onSuccess: () => {
-      setEditDs(null);
-      setFormError(null);
-      qc.invalidateQueries({ queryKey: ["datastreams", deviceId] });
-    },
-    onError: (err) =>
-      setFormError(err instanceof Error ? err.message : "Failed to update datastream"),
-  });
-
   const deleteMutation = useMutation({
     mutationFn: (key: string) => deleteDatastreamApi(deviceId, key),
     onSuccess: () => {
@@ -221,15 +193,11 @@ export default function DatastreamsPage() {
       {/* ── Header ────────────────────────────────────────────────────── */}
       <div>
         {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-xs text-[#6b6b6b] font-mono mb-3">
-          <Link href="/devices" className="hover:text-black">Devices</Link>
-          <span>/</span>
-          <Link href={`/devices/${deviceId}`} className="hover:text-black">
-            {device?.name ?? deviceId}
-          </Link>
-          <span>/</span>
-          <span className="text-black font-bold">Datastreams</span>
-        </nav>
+        <DeviceBreadcrumb
+          deviceId={deviceId}
+          deviceName={device?.name}
+          currentPage="Datastreams"
+        />
 
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -255,26 +223,7 @@ export default function DatastreamsPage() {
       </div>
 
       {/* Sub-nav */}
-      <div className="flex border-b-2 border-black">
-        {[
-          { label: "Overview", href: `/devices/${deviceId}` },
-          { label: "Datastreams", href: `/devices/${deviceId}/datastreams` },
-          { label: "Telemetry", href: `/devices/${deviceId}/telemetry` },
-          { label: "Commands", href: `/devices/${deviceId}/commands` },
-        ].map((tab) => (
-          <Link
-            key={tab.label}
-            href={tab.href}
-            className={`px-5 py-3 text-xs font-bold uppercase tracking-widest border-r-2 border-black transition-all
-              ${tab.label === "Datastreams"
-                ? "bg-[#f5c400] text-black"
-                : "bg-white text-[#6b6b6b] hover:bg-[#f9f9f9] hover:text-black"
-              }`}
-          >
-            {tab.label}
-          </Link>
-        ))}
-      </div>
+      <DeviceSubNav deviceId={deviceId} activeTab="Datastreams" />
 
       {/* ── Content ─────────────────────────────────────────────────────── */}
       {dsQuery.isLoading && <LoadingState message="Loading datastreams..." />}
@@ -309,18 +258,18 @@ export default function DatastreamsPage() {
           {/* Header */}
           <div className="grid grid-cols-12 bg-[#0d0d0d] border-b-2 border-black">
             {[
-              { label: "Key", cols: 2 },
-              { label: "Name", cols: 3 },
-              { label: "Type", cols: 1 },
-              { label: "Unit", cols: 1 },
-              { label: "Category", cols: 2 },
-              { label: "Direction", cols: 1 },
-              { label: "Status", cols: 1 },
-              { label: "Actions", cols: 1, right: true },
+              { label: "Key", className: "col-span-2" },
+              { label: "Name", className: "col-span-3" },
+              { label: "Type", className: "col-span-1" },
+              { label: "Unit", className: "col-span-1" },
+              { label: "Category", className: "col-span-2" },
+              { label: "Direction", className: "col-span-1" },
+              { label: "Status", className: "col-span-1" },
+              { label: "Actions", className: "col-span-1 text-right" },
             ].map((col) => (
               <div
                 key={col.label}
-                className={`col-span-${col.cols} px-4 py-3 ${col.right ? "text-right" : ""}`}
+                className={`${col.className} px-4 py-3`}
               >
                 <span className={`text-[10px] font-bold uppercase tracking-widest ${col.label === "Key" ? "text-[#f5c400]" : "text-[#909090]"}`}>
                   {col.label}

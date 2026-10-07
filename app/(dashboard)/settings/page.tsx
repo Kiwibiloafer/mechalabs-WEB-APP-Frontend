@@ -7,12 +7,11 @@ import { useWS } from "@/features/ws/WSProvider";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import type { Metadata } from "next";
 
 export default function SettingsPage() {
   const { user, logout } = useAuth();
   const { status: wsStatus } = useWS();
-  const { success, info } = useToast();
+  const { info } = useToast();
 
   const [loggingOut, setLoggingOut] = useState(false);
 

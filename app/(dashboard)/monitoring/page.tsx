@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getDevicesApi } from "@/api/devices.api";
 import { useWS } from "@/features/ws/WSProvider";
-import { Badge } from "@/components/ui/Badge";
+import { Badge, DeviceStatusBadge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { LoadingState, EmptyState } from "@/components/ui/States";
@@ -20,13 +20,6 @@ interface LiveTelemetryPoint {
   deviceId: string;
   deviceName: string;
 }
-
-type BadgeVariant = "online" | "offline" | "unknown";
-const statusVariant: Record<DeviceStatus, BadgeVariant> = {
-  ONLINE: "online",
-  OFFLINE: "offline",
-  UNKNOWN: "unknown",
-};
 
 // ─── WS Status Indicator ─────────────────────────────────────────────────────
 
@@ -144,9 +137,7 @@ function DeviceMonitorCard({
       <div className="flex items-start justify-between gap-2">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <Badge variant={statusVariant[liveStatus]} dot>
-              {liveStatus}
-            </Badge>
+            <DeviceStatusBadge status={liveStatus} />
             <code className="text-[10px] font-mono text-[#6b6b6b] bg-[#f9f9f9] border border-[#d9d9d9] px-1.5 py-0.5">
               {device.deviceId}
             </code>
@@ -212,7 +203,7 @@ export default function MonitoringPage() {
 
   // ── Fetch device list ────────────────────────────────────────────────────
   const devicesQuery = useQuery({
-    queryKey: ["devices", 0],
+    queryKey: ["devices", "monitoring"],
     queryFn: () => getDevicesApi({ skip: 0, take: 50 }),
     select: (r) => r.data?.devices ?? [],
   });
@@ -221,9 +212,26 @@ export default function MonitoringPage() {
 
   // Build device name map for live feed labels
   // Keyed by device.deviceId (human-readable MQTT ID) — matches WS broadcast key
-  const deviceNameMap = Object.fromEntries(
-    devices.map((d) => [d.deviceId, d.name])
+  const deviceNameMap = useMemo(
+    () => Object.fromEntries(devices.map((d) => [d.deviceId, d.name])),
+    [devices]
   );
+  const deviceNameMapRef = useRef(deviceNameMap);
+  useEffect(() => {
+    deviceNameMapRef.current = deviceNameMap;
+  }, [deviceNameMap]);
+
+  // Keep ref of subscribedIds for cleanup on unmount
+  const subscribedIdsRef = useRef(subscribedIds);
+  useEffect(() => {
+    subscribedIdsRef.current = subscribedIds;
+  }, [subscribedIds]);
+
+  useEffect(() => {
+    return () => {
+      subscribedIdsRef.current.forEach((id) => unsubscribe(id));
+    };
+  }, [unsubscribe]);
 
   // ── WS handlers ──────────────────────────────────────────────────────────
   const handleTelemetry = useCallback(
@@ -238,7 +246,7 @@ export default function MonitoringPage() {
       if (dataEntries.length === 0) return;
 
       const deviceName =
-        deviceNameMap[event.deviceId] ?? event.deviceId.slice(0, 8);
+        deviceNameMapRef.current[event.deviceId] ?? event.deviceId.slice(0, 8);
       const ts = new Date();
 
       setLiveFeed((prev) => {
@@ -263,8 +271,7 @@ export default function MonitoringPage() {
         },
       }));
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [JSON.stringify(deviceNameMap)]
+    []
   );
 
   const handleDeviceStatus = useCallback((event: WSEvent) => {
@@ -281,10 +288,10 @@ export default function MonitoringPage() {
         value: data.status,
         ts: new Date(),
         deviceId: event.deviceId,
-        deviceName: deviceNameMap[event.deviceId] ?? event.deviceId.slice(0, 8),
+        deviceName: deviceNameMapRef.current[event.deviceId] ?? event.deviceId.slice(0, 8),
       },
     ]);
-  }, [JSON.stringify(deviceNameMap)]);
+  }, []);
 
   // Register WS handlers
   useEffect(() => {

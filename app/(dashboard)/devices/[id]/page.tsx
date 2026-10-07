@@ -8,26 +8,13 @@ import { getDeviceByIdApi } from "@/api/devices.api";
 import { getDatastreamsApi } from "@/api/datastreams.api";
 import { getTelemetryApi } from "@/api/telemetry.api";
 import { useDeviceWS } from "@/features/ws/WSProvider";
-import { Badge } from "@/components/ui/Badge";
+import { Badge, DeviceStatusBadge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { LoadingState, ErrorState } from "@/components/ui/States";
 import { RegenerateSecretPanel } from "@/components/devices/RegenerateSecretPanel";
+import { DeviceBreadcrumb, DeviceSubNav } from "@/components/devices/DeviceSubNav";
 import type { DeviceStatus } from "@/types/device.types";
 import type { TelemetryPoint } from "@/types/telemetry.types";
-
-type BadgeVariant = "online" | "offline" | "unknown";
-const statusVariant: Record<DeviceStatus, BadgeVariant> = {
-  ONLINE: "online",
-  OFFLINE: "offline",
-  UNKNOWN: "unknown",
-};
-
-const NAV_TABS = [
-  { label: "Overview", href: "" },
-  { label: "Datastreams", href: "/datastreams" },
-  { label: "Telemetry", href: "/telemetry" },
-  { label: "Commands", href: "/commands" },
-];
 
 export default function DeviceDetailPage() {
   const params = useParams<{ id: string }>();
@@ -97,21 +84,13 @@ export default function DeviceDetailPage() {
   return (
     <div className="space-y-6">
       {/* ── Breadcrumb ────────────────────────────────────────────────── */}
-      <nav className="flex items-center gap-2 text-xs text-[#6b6b6b] font-mono">
-        <Link href="/devices" className="hover:text-black transition-colors">
-          Devices
-        </Link>
-        <span>/</span>
-        <span className="text-black font-bold">{device.name}</span>
-      </nav>
+      <DeviceBreadcrumb deviceId={deviceId} deviceName={device.name} />
 
       {/* ── Header ────────────────────────────────────────────────────── */}
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-3 mb-1">
-            <Badge variant={statusVariant[device.status as DeviceStatus]} dot>
-              {device.status}
-            </Badge>
+            <DeviceStatusBadge status={device.status as DeviceStatus} />
             <code className="text-xs font-mono text-[#6b6b6b] bg-[#f9f9f9] border border-[#d9d9d9] px-2 py-0.5">
               {device.deviceId}
             </code>
@@ -126,25 +105,7 @@ export default function DeviceDetailPage() {
       </div>
 
       {/* ── Sub-navigation ────────────────────────────────────────────── */}
-      <div className="flex border-b-2 border-black">
-        {NAV_TABS.map((tab) => {
-          const href = `/devices/${deviceId}${tab.href}`;
-          const isActive = tab.href === ""; // overview is always active on this page
-          return (
-            <Link
-              key={tab.label}
-              href={href}
-              className={`px-5 py-3 text-xs font-bold uppercase tracking-widest border-r-2 border-black transition-all
-                ${isActive
-                  ? "bg-[#f5c400] text-black"
-                  : "bg-white text-[#6b6b6b] hover:bg-[#f9f9f9] hover:text-black"
-                }`}
-            >
-              {tab.label}
-            </Link>
-          );
-        })}
-      </div>
+      <DeviceSubNav deviceId={deviceId} activeTab="Overview" />
 
       {/* ── Content grid ──────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
