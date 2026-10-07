@@ -31,6 +31,9 @@ const registerSchema = z
       .min(8, "Password must be at least 8 characters")
       .max(100, "Password too long"),
     confirmPassword: z.string().min(1, "Please confirm your password"),
+    agreedToTerms: z.boolean().refine((val) => val === true, {
+      message: "You must accept the Terms of Service to continue",
+    }),
   })
   .refine((data) => data.password === data.confirmPassword, {
     path: ["confirmPassword"],
@@ -49,6 +52,7 @@ export default function RegisterPage() {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
@@ -58,8 +62,11 @@ export default function RegisterPage() {
       email: "",
       password: "",
       confirmPassword: "",
+      agreedToTerms: false,
     },
   });
+
+  const agreedToTerms = watch("agreedToTerms");
 
   async function onSubmit(values: RegisterFormValues) {
     setServerError(null);
@@ -69,6 +76,7 @@ export default function RegisterPage() {
         lastName: values.lastName,
         email: values.email,
         password: values.password,
+        agreedToTerms: values.agreedToTerms,
       });
       router.push("/dashboard");
     } catch (err) {
@@ -83,9 +91,16 @@ export default function RegisterPage() {
       {/* ── Left panel — branding ──────────────────────────────────────── */}
       <div className="hidden lg:flex flex-col justify-between w-1/2 bg-[#0d0d0d] border-r-2 border-black p-10">
         <div>
-          <span className="text-[#f5c400] font-bold text-lg tracking-widest uppercase">
-            ⬡ MechaLabs
-          </span>
+          <Link
+            href="/"
+            className="flex items-center gap-2 group w-fit"
+            aria-label="Back to MechaLabs Home"
+          >
+            <span className="text-[#f5c400] text-xl leading-none">⬡</span>
+            <span className="font-bold text-lg tracking-widest uppercase text-white group-hover:text-[#f5c400] transition-colors duration-100">
+              MechaLabs
+            </span>
+          </Link>
         </div>
 
         <div>
@@ -203,6 +218,89 @@ export default function RegisterPage() {
               {...register("confirmPassword")}
             />
 
+            {/* ── Terms & Conditions Checkbox ───────────────────────── */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="register-agree-terms"
+                className={`flex items-start gap-3 cursor-pointer group p-3 border-2 transition-all duration-100 ${
+                  errors.agreedToTerms
+                    ? "border-[#e63946] bg-red-50"
+                    : agreedToTerms
+                    ? "border-black bg-white"
+                    : "border-[#d9d9d9] bg-white hover:border-[#b8b8b8]"
+                }`}
+              >
+                {/* Custom checkbox */}
+                <div className="relative mt-0.5 shrink-0">
+                  <input
+                    id="register-agree-terms"
+                    type="checkbox"
+                    className="sr-only"
+                    aria-describedby={
+                      errors.agreedToTerms
+                        ? "terms-error"
+                        : undefined
+                    }
+                    {...register("agreedToTerms")}
+                  />
+                  <div
+                    className={`w-5 h-5 border-2 flex items-center justify-center transition-all duration-100 ${
+                      agreedToTerms
+                        ? "bg-black border-black"
+                        : errors.agreedToTerms
+                        ? "border-[#e63946] bg-white"
+                        : "border-[#b8b8b8] bg-white group-hover:border-black"
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {agreedToTerms && (
+                      <svg
+                        width="12"
+                        height="10"
+                        viewBox="0 0 12 10"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M1 5L4.5 8.5L11 1"
+                          stroke="#f5c400"
+                          strokeWidth="2.5"
+                          strokeLinecap="square"
+                        />
+                      </svg>
+                    )}
+                  </div>
+                </div>
+
+                {/* Label text */}
+                <span className="text-xs text-[#4a4a4a] leading-relaxed">
+                  I have read and agree to the{" "}
+                  <Link
+                    href="/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-black underline underline-offset-2 decoration-[#f5c400] decoration-2 hover:text-[#f5c400] transition-colors duration-100"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Terms of Service
+                  </Link>{" "}
+                  and acknowledge that I am at least 18 years of age.
+                </span>
+              </label>
+
+              {/* Terms error */}
+              {errors.agreedToTerms && (
+                <p
+                  id="terms-error"
+                  className="text-[11px] font-bold text-[#e63946] flex items-center gap-1.5"
+                  role="alert"
+                >
+                  <span aria-hidden="true">⚠</span>
+                  {errors.agreedToTerms.message}
+                </p>
+              )}
+            </div>
+
             {/* Server error */}
             {serverError && (
               <div
@@ -222,6 +320,7 @@ export default function RegisterPage() {
               fullWidth
               loading={isSubmitting}
               id="register-submit"
+              disabled={isSubmitting}
             >
               Create Account
             </Button>

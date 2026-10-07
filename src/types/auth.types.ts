@@ -46,6 +46,8 @@ export interface RegisterPayload {
   lastName: string;
   email: string;
   password: string;
+  /** User must explicitly accept Terms of Service before account creation */
+  agreedToTerms: boolean;
 }
 
 export interface LoginResponse {
